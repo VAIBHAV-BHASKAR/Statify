@@ -1,0 +1,274 @@
+# Implementation Plan: Advanced Feature Importance
+
+## Overview
+
+This plan implements three novel capabilities for StatFI: Shift Detection, Consensus Aggregation, and Adaptive Sampling. Tasks are ordered to build incrementally, with core infrastructure first, then each module, and finally integration.
+
+## Tasks
+
+- [x] 1. Set up module structure and data models
+  - [x] 1.1 Create `statfi/shift/` module directory with `__init__.py`
+    - Create directory structure for shift detection components
+    - _Requirements: 7.1_
+  - [x] 1.2 Create `statfi/consensus/` module directory with `__init__.py`
+    - Create directory structure for consensus aggregation components
+    - _Requirements: 7.1_
+  - [x] 1.3 Create `statfi/adaptive/` module directory with `__init__.py`
+    - Create directory structure for adaptive sampling components
+    - _Requirements: 7.1_
+  - [x] 1.4 Implement result dataclasses in `statfi/shift/results.py`
+    - Implement `TemporalShiftResult` and `GroupShiftResult` dataclasses
+    - Include `summary()` and `to_dataframe()` methods
+    - _Requirements: 1.1, 2.1, 8.1_
+  - [x] 1.5 Implement result dataclasses in `statfi/consensus/results.py`
+    - Implement `ConsensusResult` and `AgreementResult` dataclasses
+    - Include `summary()` and `ranking()` methods
+    - _Requirements: 3.1, 4.1, 8.2_
+  - [x] 1.6 Implement result dataclasses in `statfi/adaptive/results.py`
+    - Implement `ConvergenceReport` dataclass
+    - Include `summary()` method
+    - _Requirements: 5.5_
+
+- [x] 2. Implement ShiftDetector core functionality
+  - [x] 2.1 Implement `ShiftDetector.__init__()` and configuration
+    - Initialize with test_method, alpha, correction, n_bootstrap parameters
+    - Validate parameters
+    - _Requirements: 1.3, 1.5_
+  - [x] 2.2 Implement `drift_score()` method with KS test
+    - Compute Kolmogorov-Smirnov statistic between two distributions
+    - Return score and p-value
+    - _Requirements: 1.3_
+  - [x] 2.3 Write property test for drift score symmetry
+    - **Property 2: Drift score symmetry**
+    - **Validates: Requirements 1.3**
+  - [x] 2.4 Write property test for same distribution yields low drift
+    - **Property 3: Same distribution yields low drift**
+    - **Validates: Requirements 1.3**
+  - [x] 2.5 Implement `_partition_by_time()` helper method
+    - Partition data into time windows based on timestamps
+    - Support configurable window_size and step_size
+    - _Requirements: 1.1_
+  - [x] 2.6 Write property test for time window partitioning
+    - **Property 1: Time window partitioning covers all data**
+    - **Validates: Requirements 1.1**
+  - [x] 2.7 Implement `temporal_shift()` method
+    - Compute importance per window using BootstrapEstimator
+    - Compute pairwise drift scores between consecutive windows
+    - Apply multiple testing correction
+    - Flag features with significant drift
+    - _Requirements: 1.2, 1.3, 1.4, 1.5_
+  - [x] 2.8 Write property test for drift flagging consistency
+    - **Property 4: Drift flagging consistency**
+    - **Validates: Requirements 1.4**
+  - [x] 2.9 Write property test for multiple testing correction
+    - **Property 5: Multiple testing correction increases p-values**
+    - **Validates: Requirements 1.5**
+
+- [x] 3. Checkpoint - Verify ShiftDetector temporal functionality
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 4. Implement ShiftDetector group comparison functionality
+  - [x] 4.1 Implement `group_shift()` method
+    - Compute importance per group using BootstrapEstimator
+    - Perform pairwise statistical tests
+    - Compute effect sizes and confidence intervals
+    - Perform omnibus test if >2 groups
+    - _Requirements: 2.1, 2.2, 2.3, 2.4_
+  - [x] 4.2 Write property test for group count consistency
+    - **Property 6: Group count matches unique groups**
+    - **Validates: Requirements 2.1**
+  - [x] 4.3 Write property test for pairwise comparison count
+    - **Property 7: Pairwise comparison count**
+    - **Validates: Requirements 2.2**
+  - [x] 4.4 Write property test for effect size bounds
+    - **Property 8: Effect size bounds**
+    - **Validates: Requirements 2.3**
+  - [x] 4.5 Write property test for omnibus test presence
+    - **Property 9: Omnibus test presence**
+    - **Validates: Requirements 2.4**
+  - [x] 4.6 Implement `save()` and `load()` methods for ShiftDetector results
+    - Serialize TemporalShiftResult and GroupShiftResult to disk
+    - Restore all computed statistics on load
+    - _Requirements: 8.1, 8.3_
+  - [x] 4.7 Write property test for ShiftDetector round-trip
+    - **Property 25: ShiftDetector round-trip**
+    - **Validates: Requirements 8.1, 8.3**
+
+- [x] 5. Checkpoint - Verify ShiftDetector complete
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 6. Implement ConsensusAggregator core functionality
+  - [x] 6.1 Implement `ConsensusAggregator.__init__()` and configuration
+    - Initialize with meta_method, n_bootstrap parameters
+    - Validate parameters
+    - _Requirements: 3.2_
+  - [x] 6.2 Implement `fit()` method
+    - Fit each model class on data
+    - Compute bootstrap importance for each model
+    - Store per-model results
+    - _Requirements: 3.1_
+  - [x] 6.3 Write property test for model count consistency
+    - **Property 10: Model count consistency**
+    - **Validates: Requirements 3.1**
+  - [x] 6.4 Implement `_meta_analyze()` helper method
+    - Implement random-effects meta-analysis (REML or DL)
+    - Compute consensus importance as weighted average
+    - Compute heterogeneity statistics (Q, I²)
+    - _Requirements: 3.2, 3.3_
+  - [x] 6.5 Write property test for consensus is weighted average
+    - **Property 11: Consensus is weighted average**
+    - **Validates: Requirements 3.2**
+  - [x] 6.6 Write property test for heterogeneity bounds
+    - **Property 12: Heterogeneity bounds**
+    - **Validates: Requirements 3.3**
+  - [x] 6.7 Implement `consensus_importance()` method
+    - Return ConsensusResult with all statistics
+    - Include high heterogeneity warnings
+    - _Requirements: 3.4, 3.5, 3.6_
+  - [x] 6.8 Write property test for high heterogeneity warning
+    - **Property 13: High heterogeneity warning**
+    - **Validates: Requirements 3.5**
+  - [x] 6.9 Write property test for ranking consistency
+    - **Property 14: Ranking consistency**
+    - **Validates: Requirements 3.6**
+
+- [x] 7. Checkpoint - Verify ConsensusAggregator core functionality
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 8. Implement ConsensusAggregator agreement analysis
+  - [x] 8.1 Implement `agreement_analysis()` method
+    - Compute pairwise Spearman correlations of rankings
+    - Identify consensus and controversial features
+    - Compute stability scores
+    - _Requirements: 4.1, 4.2, 4.3_
+  - [x] 8.2 Write property test for correlation matrix symmetry
+    - **Property 15: Correlation matrix symmetry**
+    - **Validates: Requirements 4.1**
+  - [x] 8.3 Write property test for consensus vs controversial partition
+    - **Property 16: Consensus vs controversial features partition**
+    - **Validates: Requirements 4.2, 4.3**
+  - [x] 8.4 Implement `save()` and `load()` methods for ConsensusAggregator
+    - Serialize ConsensusResult and per-model results
+    - Restore all computed statistics on load
+    - _Requirements: 8.2, 8.3_
+  - [x] 8.5 Write property test for ConsensusAggregator round-trip
+    - **Property 26: ConsensusAggregator round-trip**
+    - **Validates: Requirements 8.2, 8.3**
+
+- [ ] 9. Checkpoint - Verify ConsensusAggregator complete
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 10. Implement AdaptiveBootstrapEstimator
+  - [ ] 10.1 Implement `AdaptiveBootstrapEstimator.__init__()` and configuration
+    - Initialize with target_ci_width, min_samples, max_samples, batch_size, allocation
+    - Validate parameters
+    - _Requirements: 5.1_
+  - [ ] 10.2 Implement `_check_convergence()` helper method
+    - Compute CI widths for all features
+    - Return convergence status per feature
+    - _Requirements: 5.2, 5.3_
+  - [ ] 10.3 Write property test for initial sample count
+    - **Property 17: Initial sample count**
+    - **Validates: Requirements 5.1**
+  - [ ] 10.4 Implement `_allocate_samples()` helper method
+    - Estimate variance per feature
+    - Allocate additional samples proportionally to variance
+    - _Requirements: 6.1, 6.2, 6.3_
+  - [ ] 10.5 Write property test for variance estimates non-negative
+    - **Property 22: Variance estimates non-negative**
+    - **Validates: Requirements 6.1**
+  - [ ] 10.6 Write property test for variance-proportional allocation
+    - **Property 23: Variance-proportional allocation**
+    - **Validates: Requirements 6.2**
+  - [ ] 10.7 Implement `fit()` method with adaptive loop
+    - Start with min_samples
+    - Add batches until convergence or max_samples
+    - Track convergence history
+    - _Requirements: 5.1, 5.2, 5.3, 5.4_
+  - [ ] 10.8 Write property test for early stopping correctness
+    - **Property 19: Early stopping correctness**
+    - **Validates: Requirements 5.3**
+  - [ ] 10.9 Write property test for unconverged feature identification
+    - **Property 20: Unconverged feature identification**
+    - **Validates: Requirements 5.4**
+  - [ ] 10.10 Implement `convergence_report()` method
+    - Return ConvergenceReport with all statistics
+    - Compute efficiency gain vs fixed sampling
+    - _Requirements: 5.5, 5.6_
+  - [ ] 10.11 Write property test for iteration count consistency
+    - **Property 21: Iteration count consistency**
+    - **Validates: Requirements 5.5**
+
+- [ ] 11. Checkpoint - Verify AdaptiveBootstrapEstimator core functionality
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 12. Implement statistical validity tests for adaptive sampling
+  - [ ] 12.1 Implement coverage probability test infrastructure
+    - Create test harness for simulated data with known true values
+    - Run multiple trials and compute empirical coverage
+    - _Requirements: 6.4, 9.3_
+  - [ ] 12.2 Write property test for coverage probability
+    - **Property 24: Coverage probability**
+    - **Validates: Requirements 6.4, 9.3**
+  - [ ] 12.3 Write property test for CI width monotonicity
+    - **Property 18: CI width monotonicity**
+    - **Validates: Requirements 5.2**
+
+- [ ] 13. Checkpoint - Verify AdaptiveBootstrapEstimator complete
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 14. Integrate with StatFI main class
+  - [ ] 14.1 Add `detect_shift()` method to StatFI class
+    - Create ShiftDetector instance
+    - Delegate to temporal_shift() or group_shift() based on parameters
+    - Return appropriate result type
+    - _Requirements: 7.1_
+  - [ ] 14.2 Add `consensus_importance()` method to StatFI class
+    - Create ConsensusAggregator instance
+    - Fit and return ConsensusResult
+    - _Requirements: 7.1_
+  - [ ] 14.3 Add `fit_adaptive()` method to StatFI class
+    - Create AdaptiveBootstrapEstimator instance
+    - Fit and store results
+    - _Requirements: 7.1_
+  - [ ] 14.4 Update `statfi/__init__.py` exports
+    - Export new classes and result types
+    - Update __all__ list
+    - _Requirements: 7.1_
+  - [ ] 14.5 Write property test for reproducibility with seed
+    - **Property 27: Reproducibility with seed**
+    - **Validates: Requirements 8.4**
+
+- [ ] 15. Implement visualizations
+  - [ ] 15.1 Implement `plot_temporal_importance()` function
+    - Plot importance trajectories over time with confidence bands
+    - Highlight windows with significant drift
+    - _Requirements: 1.6_
+  - [ ] 15.2 Implement `plot_group_comparison()` function
+    - Plot group-wise importance with uncertainty
+    - Show pairwise comparison results
+    - _Requirements: 2.5_
+  - [ ] 15.3 Implement `plot_consensus_importance()` function
+    - Plot consensus importance with heterogeneity indicators
+    - Show per-model contributions
+    - _Requirements: 3.6_
+  - [ ] 15.4 Implement `plot_agreement_matrix()` function
+    - Plot model agreement heatmap
+    - Highlight consensus and controversial features
+    - _Requirements: 4.4_
+  - [ ] 15.5 Implement `plot_convergence()` function
+    - Plot CI width over iterations
+    - Show convergence points per feature
+    - _Requirements: 5.5_
+
+- [ ] 16. Final checkpoint - Full integration test
+  - Ensure all tests pass, ask the user if questions arise.
+  - Run end-to-end examples with all three modules
+
+## Notes
+
+- All tasks including property-based tests are required for comprehensive coverage
+- Each task references specific requirements for traceability
+- Checkpoints ensure incremental validation
+- Property tests validate universal correctness properties
+- Unit tests validate specific examples and edge cases
