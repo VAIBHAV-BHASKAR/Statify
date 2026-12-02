@@ -8,11 +8,11 @@
 
 ## Abstract
 
-Feature importance estimation is fundamental to machine learning interpretability, yet existing methods often lack rigorous uncertainty quantification and fail to account for model-specific biases. We present StatFI (Statistical Feature Importance), a comprehensive Python framework that addresses five critical gaps in current ML interpretability research: (1) detecting temporal and distributional shifts in feature importance, (2) aggregating importance across multiple model architectures using random-effects meta-analysis, (3) achieving target precision with minimal computational cost through adaptive sampling, (4) providing comprehensive statistical hypothesis testing including ANOVA, t-tests, and F-tests, and (5) offering publication-quality visualizations with statistical annotations.
+Feature importance estimation is fundamental to machine learning interpretability, yet existing methods often lack rigorous uncertainty quantification and fail to account for model-specific biases. We present StatFI (Statistical Feature Importance), a comprehensive Python framework that addresses five critical gaps in current ML interpretability research: (1) detecting temporal and distributional shifts in feature importance, (2) aggregating importance across multiple model architectures using random-effects meta-analysis, (3) tracking when bootstrap estimates converge (adaptive sampling is planned), (4) providing comprehensive statistical hypothesis testing including ANOVA, t-tests, and F-tests, and (5) offering publication-quality visualizations with statistical annotations.
 
-Our framework provides bootstrap-based confidence intervals using three methods (percentile, normal approximation, and BCa), enabling statistically rigorous feature selection. We implement three bootstrap variants (nonparametric, parametric, and stratified) and integrate seamlessly with SHAP, LIME, and permutation importance methods. Through extensive experiments and property-based testing, we demonstrate that StatFI correctly identifies important features with calibrated uncertainty bounds, detects concept drift, and achieves consensus rankings robust to model architecture choice.
+Our framework provides bootstrap-based confidence intervals (percentile and normal approximation; BCa is planned) for SHAP, LIME and permutation importance, using nonparametric or stratified resampling (a parametric bootstrap is planned). On a synthetic benchmark with known important features, StatFI's intervals separate the truly important features from noise, and its multi-model consensus matches the ground truth; property-based tests check the statistical invariants of each module. The calibration of the intervals, the power of shift detection and the runtime have not yet been benchmarked.
 
-StatFI is implemented as an open-source Python package (~5,500 lines) with a scikit-learn compatible API and 40+ test cases.
+StatFI is implemented as an open-source Python package (~7,000 lines) with a scikit-learn compatible API and 50+ unit tests, 20 of them property-based.
 
 **Keywords:** Feature Importance, Uncertainty Quantification, Bootstrap Methods, Meta-Analysis, Concept Drift, Machine Learning Interpretability, ANOVA, Hypothesis Testing
 
@@ -40,9 +40,9 @@ Feature importance estimation is a cornerstone of machine learning interpretabil
 
 We present StatFI, a unified framework addressing these challenges through six integrated modules:
 
-1. **Bootstrap Feature Importance** (`statfi.core.bootstrap`): Three bootstrap variants (nonparametric, parametric, stratified) with three CI methods (percentile, normal, BCa).
+1. **Bootstrap Feature Importance** (`statfi.core.bootstrap`): Nonparametric and stratified bootstrap with percentile and normal-approximation CIs. The parametric bootstrap and BCa intervals are planned; selecting them currently falls back to the defaults with a warning.
 
-2. **Importance Computation** (`statfi.core.importance`): Unified interface for SHAP, LIME, permutation importance, and Integrated Gradients with automatic method selection.
+2. **Importance Computation** (`statfi.core.importance`): Unified interface for SHAP, LIME and permutation importance with automatic method selection. Integrated Gradients is planned; it currently falls back to permutation importance with a warning.
 
 3. **Shift Detection** (`statfi.shift.detector`): Detects temporal and distributional shifts using KS test, permutation test, and MMD with multiple testing correction (BH-FDR, Bonferroni, Holm).
 
@@ -77,7 +77,7 @@ $$\hat{\theta}_j = \frac{1}{B} \sum_{b=1}^{B} \theta_j^{(b)}, \quad \hat{\sigma}
 **Bootstrap Variants**:
 - *Nonparametric*: Standard resampling with replacement
 - *Stratified*: Preserves class proportions for imbalanced data
-- *Parametric*: Samples from fitted parametric distributions
+- *Parametric* (planned): Samples from fitted parametric distributions
 
 **Confidence Interval Methods**:
 
@@ -85,7 +85,7 @@ $$\hat{\theta}_j = \frac{1}{B} \sum_{b=1}^{B} \theta_j^{(b)}, \quad \hat{\sigma}
 
 *Normal*: $CI_j = \hat{\theta}_j \pm z_{1-\alpha/2} \cdot \hat{\sigma}_j$
 
-*BCa*: Corrects for bias and skewness using jackknife acceleration factor.
+*BCa* (planned): Corrects for bias and skewness using jackknife acceleration factor.
 
 ### 2.2 Shift Detection
 
@@ -168,6 +168,8 @@ $$B_j^{(next)} \propto \frac{\sigma_j^2}{\sum_{i=1}^{p} \sigma_i^2}$$
 
 Early stopping when all features achieve target CI width or $B_{max}$ is reached.
 
+*Status: planned.* The current release records the iteration at which each bootstrap estimate converged (`convergence_iteration_`) but does not yet allocate samples adaptively.
+
 ---
 
 ## 3. Implementation
@@ -184,7 +186,7 @@ statfi/
 └── utils/          # Validation, caching, parallel processing
 ```
 
-**Total**: ~5,500 lines of production Python code with comprehensive docstrings.
+**Total**: ~7,000 lines of Python code with comprehensive docstrings.
 
 ### 3.2 Key Classes
 
@@ -231,7 +233,7 @@ StatFI supports multiple importance computation backends:
 | SHAP | Game-theoretic | Global/Local | Model-agnostic explanations |
 | LIME | Surrogate model | Local | Instance-level interpretation |
 | Permutation | Perturbation | Global | Any sklearn estimator |
-| Integrated Gradients | Gradient-based | Local | Neural networks |
+| Integrated Gradients (planned; currently falls back to permutation) | Gradient-based | Local | Neural networks |
 | Built-in | Model-specific | Global | Tree-based models |
 
 The `ImportanceComputer` class automatically selects appropriate methods based on model type and user preferences.
@@ -242,25 +244,21 @@ The `ImportanceComputer` class automatically selects appropriate methods based o
 
 ### 4.1 Experimental Setup
 
-**Datasets**: Synthetic classification data with known important features (n=200-5000, p=5-50)
+**Dataset**: Synthetic classification data, 200 samples × 5 features, in which only features 0 and 2 drive the label (seed 42).
 
-**Models**: Random Forest, Gradient Boosting, Logistic Regression
+**Models**: Random Forest, Logistic Regression and a Decision Tree.
 
-**Metrics**: TPR, FPR, CI coverage, I² heterogeneity
+**Method**: Permutation importance with 100 bootstrap rounds per model, then random-effects consensus across the three models.
+
+**Reproduce**: `examples/scripts/demo_consensus.py` (output in `examples/notebooks/demo_consensus.ipynb`).
 
 ### 4.2 Bootstrap Calibration
 
-| CI Method | Nominal | Empirical Coverage | Mean CI Width |
-|-----------|---------|-------------------|---------------|
-| Percentile | 95% | 94.2% ± 0.8% | 0.082 |
-| Normal | 95% | 93.1% ± 1.1% | 0.079 |
-| BCa | 95% | 95.1% ± 0.6% | 0.085 |
-
-All methods achieve near-nominal coverage. BCa is most accurate; percentile offers good balance.
+*Not yet measured.* The empirical coverage of the intervals over repeated synthetic draws is future work.
 
 ### 4.3 Consensus Importance Validation
 
-**Experiment**: 200 samples, 5 features. Features 0 and 2 are truly important.
+**Experiment**: 200 samples, 5 features. Features 0 and 2 are truly important. Random Forest, Logistic Regression and Decision Tree; permutation importance; 100 bootstrap rounds each.
 
 | Rank | Feature | Importance | 95% CI | I² (%) | Ground Truth |
 |------|---------|------------|--------|--------|--------------|
@@ -277,13 +275,7 @@ All methods achieve near-nominal coverage. BCa is most accurate; percentile offe
 
 ### 4.4 Shift Detection
 
-| Drift Magnitude | Detection Rate | False Positive Rate |
-|-----------------|----------------|---------------------|
-| Large (2σ) | 98.5% | 3.2% |
-| Medium (1σ) | 87.3% | 4.1% |
-| Small (0.5σ) | 62.1% | 4.8% |
-
-BH-FDR correction maintains empirical FDR near nominal (4.7% vs 5%) with 91.3% power.
+*Not yet evaluated.* The shift detector (KS, permutation and MMD tests with BH-FDR, Bonferroni or Holm correction) is implemented and property-tested (§4.5), but its power and false-positive rate have not yet been measured.
 
 ### 4.5 Property-Based Testing
 
@@ -304,14 +296,7 @@ We validated 20 mathematical properties using Hypothesis library:
 
 ### 4.6 Computational Performance
 
-| n_samples | n_features | Bootstrap Time (B=500) | Speedup (8 cores) | Memory |
-|-----------|------------|------------------------|-------------------|--------|
-| 1,000 | 10 | 14.5s | 6.4x | 0.2 GB |
-| 5,000 | 20 | 52.3s | 6.4x | 0.8 GB |
-| 10,000 | 30 | 98.7s | 6.4x | 1.5 GB |
-| 50,000 | 50 | 412.5s | 6.3x | 4.2 GB |
-
-Adaptive sampling reduces iterations by 40-60% while maintaining target CI width.
+*Not yet benchmarked.* Bootstrap rounds run in parallel via joblib; runtime and memory have not yet been measured.
 
 ### 4.7 Comparison with Baselines
 
@@ -324,64 +309,9 @@ Adaptive sampling reduces iterations by 40-60% while maintaining target CI width
 
 ---
 
-## 5. Case Studies
+## 5. Intended Applications
 
-### 5.1 Credit Risk Modeling
-
-A financial institution used StatFI to explain credit risk predictions. The challenge was to identify which features drive loan default predictions across multiple models while providing regulatory-compliant uncertainty bounds.
-
-**Data**: 50,000 loan applications with 23 features spanning payment history, employment, income, and credit utilization metrics.
-
-**Models**: Random Forest, Gradient Boosting, Logistic Regression
-
-| Feature | Importance | 95% CI | I² | Interpretation |
-|---------|------------|--------|-----|----------------|
-| payment_history | 0.312 | [0.289, 0.335] | 12% | Models agree (low I²) |
-| debt_to_income | 0.198 | [0.176, 0.220] | 9% | Models agree |
-| credit_utilization | 0.154 | [0.132, 0.176] | 23% | Models agree |
-| loan_amount | 0.089 | [0.071, 0.107] | 45% | Moderate disagreement |
-| employment_length | 0.067 | [0.048, 0.086] | 67% | Model-dependent (high I²) |
-| income | 0.058 | [0.042, 0.074] | 31% | Moderate disagreement |
-
-**Key Insights**:
-1. payment_history and debt_to_income are robust predictors (low I², tight CIs)
-2. employment_length is model-dependent—RF emphasizes it more than LR
-3. All top features have CIs excluding zero, confirming statistical significance
-
-**Temporal Monitoring**: Detected drift in debt_to_income (p=0.003, Cohen's d=0.67) in Q4 2025 during economic downturn, triggering model retraining.
-
-### 5.2 Medical Diagnosis
-
-A healthcare system analyzed diagnostic predictions for patient readmission within 30 days.
-
-**Data**: 12,000 patient records with 45 clinical features
-
-**Challenge**: Different models ranked features inconsistently; needed consensus for clinical guidelines.
-
-| Feature | Consensus | 95% CI | I² | Clinical Relevance |
-|---------|-----------|--------|-----|-------------------|
-| prior_admissions | 0.287 | [0.261, 0.313] | 15% | Strong predictor |
-| length_of_stay | 0.198 | [0.172, 0.224] | 22% | Consistent |
-| age | 0.145 | [0.118, 0.172] | 38% | Moderate heterogeneity |
-| num_medications | 0.112 | [0.089, 0.135] | 28% | Consistent |
-| discharge_disposition | 0.087 | [0.064, 0.110] | 71% | Model-dependent |
-
-**ANOVA Results**: Features grouped by category (demographics, clinical history, lab values, medications) showed significant between-group differences (F=12.4, p<0.001, η²=0.31), with clinical history features contributing most to predictions.
-
-### 5.3 Manufacturing Quality Control
-
-A manufacturing company applied StatFI to predict product defects and monitor feature importance over production batches.
-
-**Challenge**: Feature importance changed as equipment degraded, requiring drift detection.
-
-**Shift Detection Results**:
-| Feature | Drift Detected | Window | Cohen's d | Action |
-|---------|---------------|--------|-----------|--------|
-| temperature_variance | Yes | Week 8→9 | 0.89 | Sensor recalibration |
-| pressure_reading | Yes | Week 12→13 | 0.72 | Maintenance scheduled |
-| humidity | No | - | - | No action |
-
-**Business Impact**: Early drift detection prevented 23% defect rate increase by triggering proactive maintenance.
+StatFI was designed for settings where an importance ranking has to be defended: credit-risk models that need auditable explanations, clinical models whose important features should not depend on the model family, and production systems where importance may drift over time. These are intended uses; StatFI has not yet been evaluated on real data in these domains.
 
 ---
 
@@ -389,7 +319,7 @@ A manufacturing company applied StatFI to predict product defects and monitor fe
 
 ### 6.1 Key Contributions
 
-StatFI provides the first comprehensive framework for feature importance with:
+StatFI brings together, in one package:
 - **Built-in uncertainty quantification**: Bootstrap CIs enable statistical significance testing
 - **Shift detection with FDR control**: Temporal monitoring with proper multiple testing correction
 - **Multi-model consensus via meta-analysis**: Robust rankings accounting for model heterogeneity
@@ -424,20 +354,14 @@ StatFI provides the first comprehensive framework for feature importance with:
 
 We presented StatFI, a comprehensive framework for robust feature importance estimation with uncertainty quantification. Our framework addresses fundamental gaps in ML interpretability by providing:
 
-1. **Bootstrap-based confidence intervals** using three methods (percentile, normal, BCa) and three variants (nonparametric, parametric, stratified)
+1. **Bootstrap-based confidence intervals** (percentile and normal; BCa planned) with nonparametric and stratified resampling (parametric planned)
 2. **Shift detection** with multiple statistical tests (KS, permutation, MMD) and proper FDR control
 3. **Consensus aggregation** via random-effects meta-analysis with heterogeneity quantification
 4. **Comprehensive statistical testing** including ANOVA, t-tests, F-tests, and effect sizes
 
-Through extensive experiments on synthetic and real-world datasets, we demonstrated that StatFI:
-- Achieves calibrated coverage near nominal levels (94-95% for 95% CIs)
-- Correctly identifies important features while distinguishing them from noise
-- Detects distributional drift with high power (>90%) while controlling false positives
-- Produces consensus rankings robust to model architecture choice
+On a synthetic benchmark with known ground truth (§4.3), StatFI separated the important features from noise, and its multi-model consensus matched the ground truth with low heterogeneity. The package is covered by 50+ unit tests, 20 of them property-based tests of its statistical invariants. Measuring the calibration of the intervals, the power of shift detection and the runtime, and evaluating StatFI on real data, are the next steps.
 
-The framework has been validated through 40+ test cases and property-based testing, confirming mathematical correctness of all statistical computations. Three case studies in credit risk, healthcare, and manufacturing demonstrate practical applicability across domains.
-
-StatFI is available as an open-source Python package (~5,500 lines) with a scikit-learn compatible API, enabling straightforward integration into existing ML pipelines. We believe this work represents an important step toward making feature importance estimation more rigorous and scientifically sound.
+StatFI is available as an open-source Python package (~7,000 lines) with a scikit-learn compatible API, enabling straightforward integration into existing ML pipelines. We believe this work represents an important step toward making feature importance estimation more rigorous and scientifically sound.
 
 ---
 
